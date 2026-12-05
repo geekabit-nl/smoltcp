@@ -957,7 +957,7 @@ fn test_router_advertisement(#[case] medium: Medium) {
         retrans_time: Duration::from_secs(0),
         lladdr: None,
         mtu: None,
-        prefix_info: Some(prefix_information),
+        prefix_info: [Some(prefix_information), None, None, None],
     };
     let ip_repr = IpRepr::Ipv6(Ipv6Repr {
         src_addr: remote_ip_addr.address(),
@@ -1022,7 +1022,7 @@ fn test_router_advertisement(#[case] medium: Medium) {
         ..
     } = advertisement
     {
-        *prefix_info = Some(prefix_information);
+        *prefix_info = [Some(prefix_information), None, None, None];
     }
 
     let mut frame = EthernetFrame::new_unchecked(&mut eth_bytes);
@@ -1060,7 +1060,7 @@ fn test_router_advertisement(#[case] medium: Medium) {
         ..
     } = advertisement
     {
-        *prefix_info = None;
+        *prefix_info = [None; 4];
         *router_lifetime = Duration::ZERO;
     }
 

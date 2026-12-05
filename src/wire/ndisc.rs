@@ -189,6 +189,9 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
 }
 
 /// A high-level representation of an Neighbor Discovery packet header.
+/// RIGROLL (PATCHES.md): the prefix information options a router advertisement keeps.
+pub const MAX_PREFIXES: usize = 4;
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum Repr<'a> {
@@ -203,7 +206,9 @@ pub enum Repr<'a> {
         retrans_time: Duration,
         lladdr: Option<RawHardwareAddress>,
         mtu: Option<u32>,
-        prefix_info: Option<NdiscPrefixInformation>,
+        /// RIGROLL (PATCHES.md): every prefix information option, up to `MAX_PREFIXES`; was
+        /// one `Option`, which kept only the last of an advertisement's prefixes.
+        prefix_info: [Option<NdiscPrefixInformation>; MAX_PREFIXES],
     },
     NeighborSolicit {
         target_addr: Ipv6Address,
@@ -232,8 +237,9 @@ impl<'a> Repr<'a> {
     {
         packet.check_len()?;
 
-        let (mut src_ll_addr, mut mtu, mut prefix_info, mut target_ll_addr, mut redirected_hdr) =
-            (None, None, None, None, None);
+        let (mut src_ll_addr, mut mtu, mut target_ll_addr, mut redirected_hdr) =
+            (None, None, None, None);
+        let mut prefix_info = [None; MAX_PREFIXES];
 
         let mut offset = 0;
         while packet.payload().len() > offset {
@@ -244,7 +250,12 @@ impl<'a> Repr<'a> {
                 match opt {
                     NdiscOptionRepr::SourceLinkLayerAddr(addr) => src_ll_addr = Some(addr),
                     NdiscOptionRepr::TargetLinkLayerAddr(addr) => target_ll_addr = Some(addr),
-                    NdiscOptionRepr::PrefixInformation(prefix) => prefix_info = Some(prefix),
+                    NdiscOptionRepr::PrefixInformation(prefix) => {
+                        // RIGROLL (PATCHES.md): each in a free slot; beyond MAX_PREFIXES, dropped.
+                        if let Some(slot) = prefix_info.iter_mut().find(|p| p.is_none()) {
+                            *slot = Some(prefix);
+                        }
+                    }
                     NdiscOptionRepr::RedirectedHeader(redirect) => redirected_hdr = Some(redirect),
                     NdiscOptionRepr::Mtu(m) => mtu = Some(m),
                     _ => {}
@@ -312,8 +323,12 @@ impl<'a> Repr<'a> {
                 if let Some(mtu) = mtu {
                     offset += NdiscOptionRepr::Mtu(mtu).buffer_len();
                 }
-                if let Some(prefix_info) = prefix_info {
-                    offset += NdiscOptionRepr::PrefixInformation(prefix_info).buffer_len();
+                let mut i = 0;
+                while i < MAX_PREFIXES {
+                    if let Some(prefix_info) = prefix_info[i] {
+                        offset += NdiscOptionRepr::PrefixInformation(prefix_info).buffer_len();
+                    }
+                    i += 1;
                 }
                 field::RETRANS_TM.end + offset
             }
@@ -388,10 +403,12 @@ impl<'a> Repr<'a> {
                     NdiscOptionRepr::Mtu(mtu).emit(&mut opt_pkt);
                     offset += NdiscOptionRepr::Mtu(mtu).buffer_len();
                 }
-                if let Some(prefix_info) = prefix_info {
+                for prefix_info in prefix_info.into_iter().flatten() {
                     let mut opt_pkt =
                         NdiscOption::new_unchecked(&mut packet.payload_mut()[offset..]);
-                    NdiscOptionRepr::PrefixInformation(prefix_info).emit(&mut opt_pkt)
+                    let opt = NdiscOptionRepr::PrefixInformation(prefix_info);
+                    opt.emit(&mut opt_pkt);
+                    offset += opt.buffer_len();
                 }
             }
 
@@ -480,7 +497,7 @@ mod test {
             retrans_time: Duration::from_millis(900),
             lladdr: Some(EthernetAddress([0x52, 0x54, 0x00, 0x12, 0x34, 0x56]).into()),
             mtu: None,
-            prefix_info: None,
+            prefix_info: [None; MAX_PREFIXES],
         })
     }
 

@@ -522,12 +522,25 @@ impl InterfaceInner {
                         || ip_repr.dst_addr.is_link_local())
                     && ip_repr.hop_limit == 255
                 {
-                    self.slaac.process_advertisement(
-                        &ip_repr.src_addr,
-                        router_lifetime,
-                        prefix_info,
-                        self.now,
-                    )
+                    // RIGROLL (PATCHES.md): every prefix of the advertisement, not only one.
+                    let mut any = false;
+                    for prefix in prefix_info.into_iter().flatten() {
+                        self.slaac.process_advertisement(
+                            &ip_repr.src_addr,
+                            router_lifetime,
+                            Some(prefix),
+                            self.now,
+                        );
+                        any = true;
+                    }
+                    if !any {
+                        self.slaac.process_advertisement(
+                            &ip_repr.src_addr,
+                            router_lifetime,
+                            None,
+                            self.now,
+                        )
+                    }
                 }
                 None
             }
@@ -685,7 +698,9 @@ impl Interface {
                         (IpCidr::Ipv6(cidr), IpAddress::Ipv6(via_router)) => {
                             !route.same_route(cidr, via_router)
                         }
-                        _ => false,
+                        // RIGROLL (PATCHES.md): was `false`, so any IPv4 route (DHCP's
+                        // default route) kept every SLAAC route out.
+                        _ => true,
                     }) {
                         let _ = routes.push(Route {
                             cidr: route.cidr.into(),
