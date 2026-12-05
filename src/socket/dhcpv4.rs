@@ -187,7 +187,7 @@ pub struct Socket<'a> {
     #[cfg(feature = "async")]
     waker: WakerRegistration,
     /// Whether to send a client identifier (option 61) in DISCOVER and REQUEST
-    /// (RIGROLL patch, see vendor/smoltcp/PATCHES.md).
+    /// (RIGROLL patch, see PATCHES.md).
     client_identifier: bool,
 }
 
@@ -285,7 +285,7 @@ impl<'a> Socket<'a> {
     /// servers key a lease by the client identifier when there is one and by
     /// the hardware address otherwise, so a device that shares its hardware
     /// address with firmware that sends none must send none either, or it is
-    /// given a lease of its own (RIGROLL patch, see vendor/smoltcp/PATCHES.md).
+    /// given a lease of its own (RIGROLL patch, see PATCHES.md).
     pub fn set_client_identifier(&mut self, enable: bool) {
         self.client_identifier = enable;
     }
