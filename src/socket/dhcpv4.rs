@@ -186,6 +186,9 @@ pub struct Socket<'a> {
     /// Waker registration
     #[cfg(feature = "async")]
     waker: WakerRegistration,
+    /// Whether to send a client identifier (option 61) in DISCOVER and REQUEST
+    /// (RIGROLL patch, see vendor/smoltcp/PATCHES.md).
+    client_identifier: bool,
 }
 
 /// DHCP client socket.
@@ -198,6 +201,7 @@ impl<'a> Socket<'a> {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Socket {
+            client_identifier: !cfg!(feature = "dhcpv4-no-client-id"),
             state: ClientState::Discovering(DiscoverState {
                 retry_at: Instant::from_millis(0),
             }),
@@ -275,6 +279,17 @@ impl<'a> Socket<'a> {
     /// we must stop using the assigned IP when receiving a NAK. This
     /// can increase reliability on broken networks with buggy routers
     /// or rogue DHCP servers, however.
+    /// Send a client identifier (option 61, the hardware address) or not.
+    ///
+    /// On by default (off with the `dhcpv4-no-client-id` feature). Some
+    /// servers key a lease by the client identifier when there is one and by
+    /// the hardware address otherwise, so a device that shares its hardware
+    /// address with firmware that sends none must send none either, or it is
+    /// given a lease of its own (RIGROLL patch, see vendor/smoltcp/PATCHES.md).
+    pub fn set_client_identifier(&mut self, enable: bool) {
+        self.client_identifier = enable;
+    }
+
     pub fn set_ignore_naks(&mut self, ignore_naks: bool) {
         self.ignore_naks = ignore_naks;
     }
@@ -587,7 +602,7 @@ impl<'a> Socket<'a> {
             relay_agent_ip: Ipv4Address::UNSPECIFIED,
             broadcast: false,
             requested_ip: None,
-            client_identifier: Some(ethernet_addr),
+            client_identifier: self.client_identifier.then_some(ethernet_addr),
             server_identifier: None,
             parameter_request_list: Some(
                 self.parameter_request_list

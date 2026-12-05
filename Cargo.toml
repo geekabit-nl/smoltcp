@@ -76,6 +76,8 @@ defmt = ["dep:defmt", "heapless/defmt"]
 "socket-tcp-pause-synack" = ["socket-tcp"]
 "socket-icmp" = ["socket"]
 "socket-dhcpv4" = ["socket", "medium-ethernet", "proto-dhcpv4"]
+# RIGROLL: DHCP without a client identifier by default (embassy-net creates the socket itself); PR #1259 offers the setter only.
+"dhcpv4-no-client-id" = []
 "socket-dns" = ["socket", "proto-dns"]
 "socket-mdns" = ["socket-dns"]
 
